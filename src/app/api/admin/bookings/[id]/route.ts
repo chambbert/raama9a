@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/lib/auth'
-import { ensureVisitForBooking } from '@/lib/booking'
+import { ensureVisitForBooking, hasBookingConflict } from '@/lib/booking'
 import { z } from 'zod'
 
 const updateBookingSchema = z.object({
@@ -30,6 +30,19 @@ export async function PUT(
     const booking = await prisma.booking.findUnique({ where: { id } })
     if (!booking) {
       return NextResponse.json({ error: 'Booking not found' }, { status: 404 })
+    }
+
+    // A request can sit pending while its dates are taken elsewhere — an Airbnb
+    // reservation arriving through the calendar sync, or another confirmed stay.
+    // Pending requests block nothing, so this is the moment to check.
+    if (
+      result.data.status === 'CONFIRMED' && booking.status !== 'CONFIRMED' &&
+      await hasBookingConflict(booking.apartmentId, booking.checkIn, booking.checkOut)
+    ) {
+      return NextResponse.json(
+        { error: 'These dates are already taken by another booking, visit or Airbnb reservation.' },
+        { status: 409 }
+      )
     }
 
     // A manually-edited total no longer matches the per-night breakdown it was

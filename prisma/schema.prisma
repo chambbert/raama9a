@@ -42,6 +42,7 @@ model Apartment {
   pricing        ApartmentPricing[]
   datePrices     ApartmentDatePrice[]
   bookings       Booking[]
+  externalBlocks ExternalBlock[]
 }
 
 model Visit {
@@ -265,4 +266,32 @@ model Booking {
   updatedAt      DateTime  @updatedAt
 
   apartment      Apartment @relation(fields: [apartmentId], references: [id], onDelete: Cascade)
+}
+
+// Dates occupied on another channel (Airbnb), imported from its iCal feed by
+// src/lib/ical-sync.ts. All rows of a source are replaced together on each successful
+// sync, so there is deliberately no unique constraint on uid: a duplicate from the
+// feed must not be able to fail the whole sync.
+model ExternalBlock {
+  id          String   @id @default(cuid())
+  apartmentId String
+  source      String   // 'AIRBNB'
+  uid         String
+  summary     String?  // e.g. "Reserved" — the feed's DESCRIPTION is never stored
+  checkIn     DateTime
+  checkOut    DateTime
+  createdAt   DateTime @default(now())
+
+  apartment   Apartment @relation(fields: [apartmentId], references: [id], onDelete: Cascade)
+
+  @@index([apartmentId, checkOut])
+}
+
+// One row per source: when the import last ran and whether it worked. Kept out of
+// SiteSettings and Apartment because both are served to the public.
+model IcalSync {
+  source        String    @id // 'AIRBNB'
+  lastAttemptAt DateTime?
+  lastSuccessAt DateTime?
+  lastError     String?   // a category we generate ("HTTP 503"), never raw exception text
 }

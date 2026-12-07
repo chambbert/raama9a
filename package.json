@@ -16,6 +16,7 @@
     "test:uploads": "tsx src/lib/uploads.smoke.ts",
     "test:visits": "tsx src/lib/visits.smoke.ts",
     "test:availability": "tsx src/lib/availability.smoke.ts",
+    "test:ical": "tsx src/lib/ical.smoke.ts",
     "optimize:uploads": "tsx scripts/optimize-existing-uploads.ts",
     "clean": "rm -rf .next node_modules",
     "prebuild": "prisma generate"

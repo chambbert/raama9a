@@ -18,6 +18,21 @@ interface Visit {
   user: { name: string; email: string; phone?: string | null }
 }
 
+// Dates taken on Airbnb, imported by the calendar sync. Dates only — the feed
+// carries no guest details.
+interface ExternalBlock {
+  id: string
+  source: string
+  summary: string | null
+  checkIn: string
+  checkOut: string
+}
+
+type SyncInfo = {
+  configured: boolean
+  sync: { lastAttemptAt: string | null; lastSuccessAt: string | null; lastError: string | null } | null
+}
+
 type NewBookingForm = {
   apartmentId: string
   guestName: string
@@ -47,6 +62,17 @@ function emptyForm(apartments: Apartment[], checkIn?: string): NewBookingForm {
 type CalendarEvent =
   | { type: 'booking'; data: Booking }
   | { type: 'visit'; data: Visit }
+  | { type: 'external'; data: ExternalBlock }
+
+function eventLabel(ev: CalendarEvent): string {
+  if (ev.type === 'booking') return ev.data.guestName
+  if (ev.type === 'visit') return ev.data.user.name
+  return 'Airbnb'
+}
+
+// The import runs every 15 minutes; an hour without a good one means the blocks
+// on this calendar can no longer be trusted.
+const SYNC_STALE_MS = 60 * 60 * 1000
 
 function formatEuro(n: number) {
   return new Intl.NumberFormat('et-EE', { style: 'currency', currency: 'EUR' }).format(n)
@@ -95,6 +121,11 @@ export function BookingCalendarWidget() {
   const [bookings, setBookings] = useState<Booking[]>([])
   const [visits, setVisits] = useState<Visit[]>([])
   const [apartments, setApartments] = useState<Apartment[]>([])
+  const [externalBlocks, setExternalBlocks] = useState<ExternalBlock[]>([])
+  const [syncInfo, setSyncInfo] = useState<SyncInfo | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [syncing, setSyncing] = useState(false)
+  const [syncError, setSyncError] = useState('')
   const [loading, setLoading] = useState(true)
   const [currentMonth, setCurrentMonth] = useState(() => {
     const n = new Date()
@@ -110,18 +141,44 @@ export function BookingCalendarWidget() {
   const [submittingBooking, setSubmittingBooking] = useState(false)
 
   const loadEvents = () => {
-    return Promise.all([
-      fetch('/api/admin/bookings', { credentials: 'include' }).then((r) => r.json()),
-      fetch('/api/visits', { credentials: 'include' }).then((r) => r.json()),
-    ])
-      .then(([bd, vd]) => {
-        if (bd.bookings) {
-          setBookings(bd.bookings.filter((b: Booking) => b.status !== 'REJECTED'))
-        }
-        if (vd.visits) setVisits(vd.visits)
+    const getJson = async (url: string) => {
+      const r = await fetch(url, { credentials: 'include' })
+      if (!r.ok) throw new Error(`${url} responded ${r.status}`)
+      return r.json()
+    }
+    return Promise.all([getJson('/api/admin/bookings'), getJson('/api/visits'), getJson('/api/admin/ical')])
+      .then(([bd, vd, id]) => {
+        setBookings(bd.bookings.filter((b: Booking) => b.status !== 'REJECTED'))
+        setVisits(vd.visits)
+        setExternalBlocks(id.blocks)
+        setSyncInfo({ configured: id.configured, sync: id.sync })
+        setLoadError('')
       })
-      .catch(() => {})
+      .catch((err) => {
+        // An empty calendar would read as "nothing booked", so say it failed instead.
+        console.error('[booking-calendar] could not load calendar data', err)
+        setLoadError('Could not load the calendar. Reload the page to try again.')
+      })
       .finally(() => setLoading(false))
+  }
+
+  const handleSyncNow = async () => {
+    setSyncing(true)
+    setSyncError('')
+    try {
+      const res = await fetch('/api/admin/ical', { method: 'POST', credentials: 'include' })
+      if (!res.ok) {
+        const data = await res.json()
+        setSyncError(data.error || 'Airbnb sync failed')
+      }
+    } catch (err) {
+      console.error('[booking-calendar] sync request failed', err)
+      setSyncError('Airbnb sync failed')
+    } finally {
+      // Reload either way: a failed sync still updates the status shown below.
+      await loadEvents()
+      setSyncing(false)
+    }
   }
 
   useEffect(() => {
@@ -129,7 +186,7 @@ export function BookingCalendarWidget() {
     fetch('/api/apartments', { credentials: 'include' })
       .then((r) => r.json())
       .then((d) => { if (d.apartments) setApartments(d.apartments) })
-      .catch(() => {})
+      .catch((err) => console.error('[booking-calendar] could not load apartments', err))
   }, [])
 
   const openNewBooking = (checkIn?: string) => {
@@ -183,7 +240,21 @@ export function BookingCalendarWidget() {
   const allEvents: CalendarEvent[] = [
     ...bookings.map((b) => ({ type: 'booking' as const, data: b })),
     ...visits.map((v) => ({ type: 'visit' as const, data: v })),
+    ...externalBlocks.map((x) => ({ type: 'external' as const, data: x })),
   ]
+
+  const lastSuccess = syncInfo?.sync?.lastSuccessAt ? new Date(syncInfo.sync.lastSuccessAt) : null
+  const syncProblem = !syncInfo?.configured
+    ? null
+    : syncInfo.sync?.lastError
+      ? `Airbnb sync is failing (${syncInfo.sync.lastError})`
+      : !lastSuccess
+        ? 'Airbnb sync has not run yet'
+        : Date.now() - lastSuccess.getTime() > SYNC_STALE_MS
+          ? 'Airbnb sync has stopped running'
+          : null
+  const fmtSyncTime = (d: Date) =>
+    d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
   const todayDs = toDs(new Date())
   const monthLabel = currentMonth.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
@@ -251,6 +322,8 @@ export function BookingCalendarWidget() {
 
       {loading ? (
         <div className="h-48 flex items-center justify-center text-gray-400 text-sm">Loading…</div>
+      ) : loadError ? (
+        <Alert variant="error">{loadError}</Alert>
       ) : (
         <>
           {/* Day-of-week headers */}
@@ -292,11 +365,10 @@ export function BookingCalendarWidget() {
                   </span>
                   <div className="flex flex-col gap-px mt-0.5">
                     {evs.slice(0, 3).map((ev, i) => {
-                      const isBk = ev.type === 'booking'
-                      const color = isBk
+                      const color = ev.type === 'booking'
                         ? (STATUS_BG[ev.data.status] ?? 'bg-gray-400')
-                        : 'bg-blue-400'
-                      const label = isBk ? ev.data.guestName : ev.data.user.name
+                        : ev.type === 'visit' ? 'bg-blue-400' : 'bg-rose-400'
+                      const label = eventLabel(ev)
                       return (
                         <div
                           key={i}
@@ -310,7 +382,7 @@ export function BookingCalendarWidget() {
                       <div className="text-[9px] text-gray-400 pl-1">+{evs.length - 3}</div>
                     )}
                     {departures.slice(0, 2).map((ev, i) => {
-                      const label = ev.type === 'booking' ? ev.data.guestName : ev.data.user.name
+                      const label = eventLabel(ev)
                       return (
                         <div
                           key={`dep-${i}`}
@@ -328,7 +400,7 @@ export function BookingCalendarWidget() {
           </div>
 
           {/* Legend */}
-          <div className="flex gap-4 mt-3 text-xs text-gray-500">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs text-gray-500">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block flex-shrink-0" />
               Confirmed
@@ -342,10 +414,40 @@ export function BookingCalendarWidget() {
               Visit
             </span>
             <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-rose-400 inline-block flex-shrink-0" />
+              Airbnb
+            </span>
+            <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm border border-gray-300 bg-white inline-block flex-shrink-0" />
               Departure — free from 14:00
             </span>
             <span className="ml-auto text-gray-400">Check-in 14:00 · Check-out 11:00</span>
+          </div>
+
+          {/* Airbnb calendar sync status */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs">
+            {!syncInfo?.configured ? (
+              <span className="text-gray-400">Airbnb calendar sync is not set up.</span>
+            ) : (
+              <>
+                {syncProblem ? (
+                  <span role="alert" className="text-red-600 font-medium">
+                    {syncProblem} — Airbnb dates on this calendar may be out of date.
+                  </span>
+                ) : null}
+                <span className="text-gray-500">
+                  {lastSuccess ? `Last synced with Airbnb ${fmtSyncTime(lastSuccess)}` : 'Never synced with Airbnb'}
+                </span>
+                <button
+                  onClick={handleSyncNow}
+                  disabled={syncing}
+                  className="px-2 py-1 rounded-lg hover:bg-gray-100 text-gray-600 font-medium disabled:opacity-40"
+                >
+                  {syncing ? 'Syncing…' : 'Sync now'}
+                </button>
+                {syncError && <span role="alert" className="text-red-600">{syncError}</span>}
+              </>
+            )}
           </div>
         </>
       )}
@@ -378,6 +480,22 @@ export function BookingCalendarWidget() {
                     {ev.data.totalPrice > 0 && (
                       <div className="font-semibold text-gray-800 pt-0.5">{formatEuro(ev.data.totalPrice)}</div>
                     )}
+                  </div>
+                </>
+              ) : ev.type === 'external' ? (
+                <>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="w-2 h-2 rounded-full bg-rose-400 flex-shrink-0" />
+                    <span className="font-semibold text-gray-900 truncate">Airbnb</span>
+                    <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-rose-100 text-rose-700 flex-shrink-0">
+                      {ev.data.summary ?? 'Blocked'}
+                    </span>
+                  </div>
+                  <div className="text-xs text-gray-500 space-y-0.5">
+                    <div>Guest details are in the Airbnb app.</div>
+                    <div>
+                      {fmtDate(ev.data.checkIn)}&nbsp;→&nbsp;{fmtDate(ev.data.checkOut)}
+                    </div>
                   </div>
                 </>
               ) : (

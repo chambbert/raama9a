@@ -10,14 +10,17 @@ export function generateGuestPassword(): string {
   return Array.from(bytes).map((b) => chars[b % chars.length]).join('')
 }
 
-// Every range that occupies the apartment on or after `from`: confirmed bookings
-// plus operational visits. The one query behind both the conflict check and the
-// public calendar — two separate copies of it drifted apart before.
-export async function getOccupiedRanges(
-  apartmentId: string,
-  from: Date
-): Promise<{ checkIn: Date; checkOut: Date }[]> {
-  const [bookings, visits] = await Promise.all([
+// Every range that occupies the apartment on or after `from`: confirmed bookings,
+// operational visits, and dates taken on another channel (Airbnb). The one query
+// behind the conflict check, the public calendar and the iCal export — separate
+// copies of it drifted apart before.
+//
+// `source` separates our own stays from imported ones: the export must only publish
+// 'local' ranges, or Airbnb's reservations would be sent straight back to Airbnb.
+export type OccupiedRange = { checkIn: Date; checkOut: Date; source: 'local' | 'external' }
+
+export async function getOccupiedRanges(apartmentId: string, from: Date): Promise<OccupiedRange[]> {
+  const [bookings, visits, externalBlocks] = await Promise.all([
     prisma.booking.findMany({
       where: { apartmentId, status: 'CONFIRMED', checkOut: { gte: from } },
       select: { checkIn: true, checkOut: true },
@@ -26,15 +29,21 @@ export async function getOccupiedRanges(
       where: { apartmentId, OR: [{ checkOut: { gte: from } }, { checkOut: null }] },
       select: { checkIn: true, checkOut: true },
     }),
+    prisma.externalBlock.findMany({
+      where: { apartmentId, checkOut: { gte: from } },
+      select: { checkIn: true, checkOut: true },
+    }),
   ])
 
   const today = utcToday()
   return [
-    ...bookings,
+    ...bookings.map((b) => ({ ...b, source: 'local' as const })),
     ...visits.map((v) => ({
       checkIn: v.checkIn,
       checkOut: effectiveCheckOut(v.checkIn, v.checkOut, today),
+      source: 'local' as const,
     })),
+    ...externalBlocks.map((e) => ({ ...e, source: 'external' as const })),
   ]
 }
 
