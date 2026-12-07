@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { hashPassword } from '@/lib/auth'
+import { effectiveCheckOut, utcToday } from '@/lib/availability'
 
 export function generateGuestPassword(): string {
   // Avoids visually ambiguous characters (0/O, 1/l/I)
@@ -9,30 +10,41 @@ export function generateGuestPassword(): string {
   return Array.from(bytes).map((b) => chars[b % chars.length]).join('')
 }
 
+// Every range that occupies the apartment on or after `from`: confirmed bookings
+// plus operational visits. The one query behind both the conflict check and the
+// public calendar — two separate copies of it drifted apart before.
+export async function getOccupiedRanges(
+  apartmentId: string,
+  from: Date
+): Promise<{ checkIn: Date; checkOut: Date }[]> {
+  const [bookings, visits] = await Promise.all([
+    prisma.booking.findMany({
+      where: { apartmentId, status: 'CONFIRMED', checkOut: { gte: from } },
+      select: { checkIn: true, checkOut: true },
+    }),
+    prisma.visit.findMany({
+      where: { apartmentId, OR: [{ checkOut: { gte: from } }, { checkOut: null }] },
+      select: { checkIn: true, checkOut: true },
+    }),
+  ])
+
+  const today = utcToday()
+  return [
+    ...bookings,
+    ...visits.map((v) => ({
+      checkIn: v.checkIn,
+      checkOut: effectiveCheckOut(v.checkIn, v.checkOut, today),
+    })),
+  ]
+}
+
 export async function hasBookingConflict(
   apartmentId: string,
   checkIn: Date,
   checkOut: Date
 ): Promise<boolean> {
-  const [conflictingBookings, conflictingVisits] = await Promise.all([
-    prisma.booking.findMany({
-      where: {
-        apartmentId,
-        status: 'CONFIRMED',
-        checkIn: { lt: checkOut },
-        checkOut: { gt: checkIn },
-      },
-    }),
-    prisma.visit.findMany({
-      where: {
-        apartmentId,
-        checkIn: { lt: checkOut },
-        checkOut: { gt: checkIn },
-      },
-    }),
-  ])
-
-  return conflictingBookings.length > 0 || conflictingVisits.length > 0
+  const ranges = await getOccupiedRanges(apartmentId, checkIn)
+  return ranges.some((r) => r.checkIn < checkOut && r.checkOut > checkIn)
 }
 
 type PricedApartment = {

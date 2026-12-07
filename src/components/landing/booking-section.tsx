@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Apartment, PriceBreakdownItem, Visitor } from '@/types'
+import { toDateString, isDayBlocked, rangeOverlapsBlocked, isCheckInDay } from '@/lib/availability'
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
 const MONTH_NAMES = [
@@ -25,13 +26,6 @@ function isSameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear()
     && a.getMonth() === b.getMonth()
     && a.getDate() === b.getDate()
-}
-
-// d is a local-midnight Date representing a picked calendar day — read its
-// local Y/M/D components, not toISOString(), which converts to UTC and
-// shifts the date back a day in timezones ahead of UTC (e.g. Estonia).
-function toDateString(d: Date): string {
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 }
 
 type BreakdownGroup = { startDate: string; endDate: string; nights: number; pricePerNight: number; subtotal: number }
@@ -93,6 +87,7 @@ export function BookingSection({ apartments }: BookingSectionProps) {
   const [selectedApartmentId, setSelectedApartmentId] = useState(apartments[0]?.id ?? '')
   const [blockedRanges, setBlockedRanges] = useState<BlockedRange[]>([])
   const [availabilityLoading, setAvailabilityLoading] = useState(false)
+  const [availabilityError, setAvailabilityError] = useState(false)
 
   const selectedApartment = apartments.find((a) => a.id === selectedApartmentId)
 
@@ -123,10 +118,19 @@ export function BookingSection({ apartments }: BookingSectionProps) {
     setCheckOut(null)
     setBlockedRanges([])
     setAvailabilityLoading(true)
+    setAvailabilityError(false)
     fetch(`/api/bookings/availability?apartmentId=${selectedApartmentId}`)
-      .then((r) => r.json())
-      .then((d) => setBlockedRanges(d.blockedRanges ?? []))
-      .catch(() => {})
+      .then((r) => {
+        if (!r.ok) throw new Error(`availability responded ${r.status}`)
+        return r.json()
+      })
+      .then((d) => setBlockedRanges(d.blockedRanges))
+      .catch((err) => {
+        // Without the occupied ranges every day would render as free, so the
+        // calendar is withheld rather than shown wrong.
+        console.error('[booking-section] could not load availability', err)
+        setAvailabilityError(true)
+      })
       .finally(() => setAvailabilityLoading(false))
   }, [selectedApartmentId])
 
@@ -146,20 +150,21 @@ export function BookingSection({ apartments }: BookingSectionProps) {
   }
 
   // Helpers
-  const isDateBlocked = useCallback((date: Date) =>
-    blockedRanges.some((r) => date >= new Date(r.checkIn) && date < new Date(r.checkOut)),
+  // Picked days are compared as YYYY-MM-DD strings — see src/lib/availability.ts.
+  const isDateBlocked = useCallback(
+    (date: Date) => isDayBlocked(blockedRanges, toDateString(date)),
     [blockedRanges],
   )
 
-  const rangeContainsBlocked = useCallback((from: Date, to: Date) =>
-    blockedRanges.some((r) => from < new Date(r.checkOut) && to > new Date(r.checkIn)),
+  const rangeContainsBlocked = useCallback(
+    (from: Date, to: Date) => rangeOverlapsBlocked(blockedRanges, toDateString(from), toDateString(to)),
     [blockedRanges],
   )
 
   // Day another guest checks in (from 14:00) — its morning is still free, so it
   // can serve as the new booking's check-out day (check-out is by 11:00).
-  const isExistingCheckInDay = useCallback((date: Date) =>
-    blockedRanges.some((r) => isSameDay(new Date(r.checkIn), date)),
+  const isExistingCheckInDay = useCallback(
+    (date: Date) => isCheckInDay(blockedRanges, toDateString(date)),
     [blockedRanges],
   )
 
@@ -450,6 +455,10 @@ export function BookingSection({ apartments }: BookingSectionProps) {
                 {availabilityLoading ? (
                   <div className="h-48 flex items-center justify-center text-sm text-gray-400">
                     Loading availability...
+                  </div>
+                ) : availabilityError ? (
+                  <div role="alert" className="h-48 flex items-center justify-center text-center text-sm text-red-600">
+                    Availability could not be loaded. Please reload the page.
                   </div>
                 ) : (
                   <div className="grid grid-cols-7">

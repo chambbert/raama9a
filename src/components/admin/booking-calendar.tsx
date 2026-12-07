@@ -13,7 +13,7 @@ import type { Booking, Apartment } from '@/types'
 interface Visit {
   id: string
   checkIn: string
-  checkOut: string
+  checkOut: string | null // null = ongoing stay with no end date yet
   apartment: { name: string }
   user: { name: string; email: string; phone?: string | null }
 }
@@ -67,9 +67,10 @@ function toDs(d: Date): string {
 }
 
 function eventCoversDate(ev: CalendarEvent, ds: string): boolean {
-  const ci = (ev.type === 'booking' ? ev.data.checkIn : ev.data.checkIn).split('T')[0]
-  const co = (ev.type === 'booking' ? ev.data.checkOut : ev.data.checkOut).split('T')[0]
-  return ci <= ds && ds < co
+  const ci = ev.data.checkIn.split('T')[0]
+  const co = ev.data.checkOut?.split('T')[0]
+  // An ongoing visit (no check-out yet) is shown up to and including today.
+  return ci <= ds && (co ? ds < co : ds <= toDs(new Date()))
 }
 
 // Departure morning: guest leaves by 11:00, so the day is free for a new
@@ -393,7 +394,7 @@ export function BookingCalendarWidget() {
                     {ev.data.user.phone && <div>{ev.data.user.phone}</div>}
                     <div className="text-gray-700 font-medium">{ev.data.apartment.name}</div>
                     <div>
-                      {fmtDate(ev.data.checkIn)}&nbsp;→&nbsp;{fmtDate(ev.data.checkOut)}
+                      {fmtDate(ev.data.checkIn)}&nbsp;→&nbsp;{ev.data.checkOut ? fmtDate(ev.data.checkOut) : 'ongoing'}
                     </div>
                   </div>
                 </>
