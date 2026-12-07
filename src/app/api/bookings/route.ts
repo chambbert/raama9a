@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { bookingSchema } from '@/lib/validation'
 import { hasBookingConflict, calculateBookingPrice } from '@/lib/booking'
+import { MIN_NIGHTS, nightsBetween } from '@/lib/availability'
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,6 +27,14 @@ export async function POST(request: NextRequest) {
     if (checkOutDate <= checkInDate) {
       return NextResponse.json(
         { error: 'Check-out must be after check-in' },
+        { status: 400 }
+      )
+    }
+
+    // Admin-created bookings (src/app/api/admin/bookings) are deliberately exempt.
+    if (nightsBetween(checkIn, checkOut) < MIN_NIGHTS) {
+      return NextResponse.json(
+        { error: `Minimum stay is ${MIN_NIGHTS} nights` },
         { status: 400 }
       )
     }

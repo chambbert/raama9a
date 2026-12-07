@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Apartment, PriceBreakdownItem, Visitor } from '@/types'
-import { toDateString, isDayBlocked, rangeOverlapsBlocked, isCheckInDay } from '@/lib/availability'
+import { toDateString, isDayBlocked, rangeOverlapsBlocked, isCheckInDay, MIN_NIGHTS, nightsBetween } from '@/lib/availability'
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
 const MONTH_NAMES = [
@@ -168,6 +168,13 @@ export function BookingSection({ apartments }: BookingSectionProps) {
     [blockedRanges],
   )
 
+  // While a check-out is being picked: a day after check-in but short of the minimum stay.
+  const isTooShort = useCallback(
+    (date: Date) => !!checkIn && !checkOut && date > checkIn
+      && nightsBetween(toDateString(checkIn), toDateString(date)) < MIN_NIGHTS,
+    [checkIn, checkOut],
+  )
+
   // Date click
   const handleDateClick = useCallback((date: Date) => {
     if (!checkIn || (checkIn && checkOut)) {
@@ -176,14 +183,14 @@ export function BookingSection({ apartments }: BookingSectionProps) {
     } else if (date <= checkIn) {
       setCheckIn(date)
       setCheckOut(null)
-    } else if (rangeContainsBlocked(checkIn, date)) {
+    } else if (isTooShort(date) || rangeContainsBlocked(checkIn, date)) {
       setCheckIn(date)
       setCheckOut(null)
     } else {
       setCheckOut(date)
       setHoverDate(null)
     }
-  }, [checkIn, checkOut, rangeContainsBlocked])
+  }, [checkIn, checkOut, rangeContainsBlocked, isTooShort])
 
   // Calendar grid
   const calendarDays = useMemo(() => {
@@ -258,7 +265,7 @@ export function BookingSection({ apartments }: BookingSectionProps) {
   }
 
   const visitorsComplete = visitors.every((v) => v.name.trim().length >= 2 && v.birthdate)
-  const canSubmit = !!(checkIn && checkOut && guestName && guestEmail && visitorsComplete && !submitting)
+  const canSubmit = !!(checkIn && checkOut && nightCount >= MIN_NIGHTS && guestName && guestEmail && visitorsComplete && !submitting)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -298,12 +305,14 @@ export function BookingSection({ apartments }: BookingSectionProps) {
 
     const isPast = date < today
     const isBlocked = isDateBlocked(date)
+    const tooShort = isTooShort(date)
     // Occupied nights can still end a stay if it's another guest's arrival day:
     // our guest leaves by 11:00, theirs arrives from 14:00.
     const turnoverSelectable = !!(
       isBlocked && !isPast && isExistingCheckInDay(date) &&
-      checkIn && !checkOut && date > checkIn && !rangeContainsBlocked(checkIn, date)
+      checkIn && !checkOut && date > checkIn && !tooShort && !rangeContainsBlocked(checkIn, date)
     )
+    // A too-short day stays clickable when it is free — clicking it starts a new selection there.
     const disabled = isPast || (isBlocked && !turnoverSelectable)
 
     const isStart = !!(checkIn && isSameDay(date, checkIn))
@@ -326,7 +335,7 @@ export function BookingSection({ apartments }: BookingSectionProps) {
         onMouseLeave={() => setHoverDate(null)}
         className={[
           'relative flex flex-col items-center justify-center h-12 rounded-lg transition-colors select-none text-sm',
-          disabled ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer',
+          disabled ? 'opacity-30 cursor-not-allowed' : tooShort ? 'opacity-50 cursor-pointer' : 'cursor-pointer',
           isStart || isEnd ? 'bg-red-500 text-white font-semibold z-10' : '',
           isInRange && !isStart && !isEnd ? 'bg-red-100 rounded-none' : '',
           !disabled && !isStart && !isEnd && !isInRange ? 'hover:bg-gray-100' : '',
@@ -356,7 +365,7 @@ export function BookingSection({ apartments }: BookingSectionProps) {
   const selectionLabel = checkIn && checkOut
     ? `${formatShort(checkIn)} → ${formatShort(checkOut)}  ·  ${nightCount} night${nightCount !== 1 ? 's' : ''}`
     : checkIn
-      ? 'Now select check-out date'
+      ? `Now select check-out date (minimum ${MIN_NIGHTS} nights)`
       : 'Select check-in date'
 
   return (

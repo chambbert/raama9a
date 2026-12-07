@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isCalendarDay } from './availability'
 
 // Auth schemas
 export const registerSchema = z.object({
@@ -138,13 +139,18 @@ export const sectionSchema = z.object({
 })
 
 // Booking schemas
+// Dates must be plain calendar days: the routes parse them with new Date(), which
+// reads YYYY-MM-DD as UTC midnight but anything with a time as local time.
+const calendarDay = (label: string) =>
+  z.string().min(1, `${label} date is required`).refine(isCalendarDay, `${label} date must be YYYY-MM-DD`)
+
 export const bookingSchema = z.object({
   apartmentId: z.string().min(1, 'Apartment is required'),
   guestName: z.string().min(2, 'Name must be at least 2 characters'),
   guestEmail: z.string().email('Invalid email address'),
   guestPhone: z.string().optional().nullable(),
-  checkIn: z.string().min(1, 'Check-in date is required'),
-  checkOut: z.string().min(1, 'Check-out date is required'),
+  checkIn: calendarDay('Check-in'),
+  checkOut: calendarDay('Check-out'),
   adults: z.number().min(1).max(4).default(1),
   notes: z.string().optional().nullable(),
   visitors: z.array(z.object({

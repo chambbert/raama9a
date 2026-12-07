@@ -12,6 +12,21 @@ export type StayRange = { checkIn: string; checkOut: string } // YYYY-MM-DD or f
 const DAY_MS = 24 * 60 * 60 * 1000
 const day = (s: string) => s.slice(0, 10)
 
+// Shortest stay a guest can request on the public site. Admin-created bookings are
+// exempt (owner/family stays, filling a one-night gap by hand).
+export const MIN_NIGHTS = 2
+
+// A real calendar day in YYYY-MM-DD form — rejects "2026-13-45" and "2026-02-30" alike.
+export function isCalendarDay(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const t = new Date(s).getTime()
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s
+}
+
+export function nightsBetween(from: string, to: string): number {
+  return Math.round((new Date(day(to)).getTime() - new Date(day(from)).getTime()) / DAY_MS)
+}
+
 // d is a local-midnight Date representing a picked calendar day — read its
 // local Y/M/D components, not toISOString(), which converts to UTC and
 // shifts the date back a day in timezones ahead of UTC (e.g. Estonia).

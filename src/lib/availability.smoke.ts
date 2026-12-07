@@ -9,7 +9,9 @@ process.env.TZ = 'Europe/Tallinn'
 import assert from 'node:assert/strict'
 import {
   toDateString, utcToday, isDayBlocked, rangeOverlapsBlocked, isCheckInDay, effectiveCheckOut,
+  MIN_NIGHTS, nightsBetween, isCalendarDay,
 } from './availability'
+import { bookingSchema, adminBookingSchema } from './validation'
 import { prisma } from './prisma'
 import { getOccupiedRanges, hasBookingConflict } from './booking'
 
@@ -62,6 +64,30 @@ const real = new Date('2026-07-08')
 assert.equal(effectiveCheckOut(started, real, today), real)
 
 console.log('PASS: calendar-day rules')
+
+// Minimum stay: counted in nights between two picked days, across month ends and DST changes.
+assert.equal(MIN_NIGHTS, 2)
+assert.equal(nightsBetween(picked(2026, 7, 10), picked(2026, 7, 11)), 1)
+assert.equal(nightsBetween(picked(2026, 7, 10), picked(2026, 7, 12)), 2)
+assert.equal(nightsBetween(picked(2026, 7, 31), picked(2026, 8, 2)), 2, 'month boundary')
+assert.equal(nightsBetween(picked(2027, 3, 27), picked(2027, 3, 29)), 2, 'clocks go forward on 28 Mar 2027')
+assert.equal(nightsBetween(picked(2026, 10, 24), picked(2026, 10, 26)), 2, 'clocks go back on 25 Oct 2026')
+
+// Booking dates must be real calendar days, nothing with a time attached.
+assert.equal(isCalendarDay('2026-07-10'), true)
+for (const bad of ['', '2026-7-10', '2026-13-45', '2026-02-30', '2026-07-10T00:00:00', '10.07.2026', 'tomorrow']) {
+  assert.equal(isCalendarDay(bad), false, `"${bad}" must be rejected`)
+}
+const request = {
+  apartmentId: 'a', guestName: 'Test Guest', guestEmail: 'guest@example.invalid',
+  checkIn: '2026-07-10', checkOut: '2026-07-12', adults: 2,
+  visitors: [{ name: 'Test Guest', birthdate: '1990-01-01' }],
+}
+assert.equal(bookingSchema.safeParse(request).success, true)
+assert.equal(bookingSchema.safeParse({ ...request, checkOut: '2026-07-12T10:00:00' }).success, false)
+assert.equal(bookingSchema.safeParse({ ...request, checkIn: 'garbage' }).success, false)
+assert.equal(adminBookingSchema.safeParse({ ...request, visitors: [] }).success, true, 'admin form sends no visitors')
+console.log('PASS: minimum stay and date validation')
 
 // --- The query behind the public calendar and the conflict check, against the real schema ---
 const TAG = 'availability-smoke'
