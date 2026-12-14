@@ -81,6 +81,16 @@ function statusBadge(status: BookingStatus) {
   )
 }
 
+// A stay booked on Airbnb, imported over iCal. The feed carries dates only — no guest,
+// no price — so these rows are read-only; the reservation itself is managed in Airbnb.
+type ExternalBlock = {
+  id: string
+  summary: string | null
+  checkIn: string
+  checkOut: string
+  apartment: { name: string } | null
+}
+
 type ActionModal = {
   booking: Booking
   action: 'confirm' | 'reject'
@@ -104,6 +114,18 @@ export default function BookingsPage() {
   const [clients, setClients] = useState<ClientUser[]>([])
   const [showPassword, setShowPassword] = useState(false)
   const [copiedPassword, setCopiedPassword] = useState(false)
+  const [airbnbBlocks, setAirbnbBlocks] = useState<ExternalBlock[]>([])
+
+  const fetchAirbnbBlocks = async () => {
+    try {
+      const res = await fetch('/api/admin/ical', { credentials: 'include' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setAirbnbBlocks((await res.json()).blocks)
+    } catch (err) {
+      console.error('[admin-bookings] could not load Airbnb reservations', err)
+      setError('Airbnb reservations could not be loaded — this list may be missing them.')
+    }
+  }
 
   const fetchBookings = async () => {
     try {
@@ -124,6 +146,7 @@ export default function BookingsPage() {
 
   useEffect(() => {
     fetchBookings()
+    fetchAirbnbBlocks()
     fetch('/api/users', { credentials: 'include' })
       .then((r) => r.json())
       .then((d) => { if (d.users) setClients(d.users) })
@@ -133,6 +156,8 @@ export default function BookingsPage() {
   const filteredBookings = bookings.filter((b) =>
     statusFilter === 'all' ? true : b.status === statusFilter
   )
+
+  const shownAirbnbBlocks = statusFilter === 'all' || statusFilter === 'CONFIRMED' ? airbnbBlocks : []
 
   const openAction = (booking: Booking, action: 'confirm' | 'reject') => {
     setActionModal({ booking, action })
@@ -263,7 +288,7 @@ export default function BookingsPage() {
 
       {error && <Alert variant="error">{error}</Alert>}
 
-      {filteredBookings.length === 0 ? (
+      {filteredBookings.length === 0 && shownAirbnbBlocks.length === 0 ? (
         <Card>
           <CardContent className="pt-6">
             <div className="text-center py-8">
@@ -292,6 +317,28 @@ export default function BookingsPage() {
                   </tr>
                 </thead>
                 <tbody>
+                  {shownAirbnbBlocks.map((block) => (
+                    <tr key={block.id} className="border-b last:border-0 bg-rose-50/40">
+                      <td className="py-3 px-4">
+                        <p className="font-medium text-sm">Airbnb</p>
+                        <p className="text-xs text-gray-500">{block.summary || 'Reserved'} · details in Airbnb</p>
+                      </td>
+                      <td className="py-3 px-4 text-sm">{block.apartment?.name}</td>
+                      <td className="py-3 px-4 text-sm">
+                        <span>{formatDate(block.checkIn)}</span>
+                        <span className="text-gray-400 mx-1">→</span>
+                        <span>{formatDate(block.checkOut)}</span>
+                      </td>
+                      <td className="py-3 px-4 text-right text-sm text-gray-400">—</td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-100 text-rose-800">
+                          Airbnb
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-sm text-gray-400">—</td>
+                      <td className="py-3 px-4"></td>
+                    </tr>
+                  ))}
                   {filteredBookings.map((booking) => (
                     <tr
                       key={booking.id}

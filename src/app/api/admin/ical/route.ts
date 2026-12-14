@@ -16,7 +16,7 @@ function authError(error: unknown) {
   return null
 }
 
-// Imported Airbnb blocks and the state of the import, for the admin calendar.
+// Imported Airbnb blocks and the state of the import, for the admin calendar and booking list.
 export async function GET() {
   try {
     await requireAdmin()
@@ -24,7 +24,7 @@ export async function GET() {
     const [blocks, sync] = await Promise.all([
       prisma.externalBlock.findMany({
         where: { checkOut: { gte: utcToday() } },
-        select: { id: true, source: true, summary: true, checkIn: true, checkOut: true },
+        select: { id: true, source: true, summary: true, checkIn: true, checkOut: true, apartment: { select: { name: true } } },
         orderBy: { checkIn: 'asc' },
       }),
       prisma.icalSync.findUnique({ where: { source: AIRBNB } }),
