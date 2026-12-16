@@ -5,12 +5,14 @@ import { usePathname } from 'next/navigation'
 import { useAuth } from '@/components/providers/auth-provider'
 import { cn } from '@/lib/utils'
 import { ClipboardList, Key, Book, LogOut, User } from 'lucide-react'
+import { useT } from '@/components/providers/locale-provider'
+import { LanguageSwitch } from '@/components/language-switch'
 
 const cleanerNavItems = [
-  { href: '/cleaner', label: 'Tasks', icon: ClipboardList },
-  { href: '/cleaner/key-codes', label: 'Key Codes', icon: Key },
-  { href: '/cleaner/instructions', label: 'Instructions', icon: Book },
-]
+  { href: '/cleaner', key: 'tasks', icon: ClipboardList },
+  { href: '/cleaner/key-codes', key: 'keyCodes', icon: Key },
+  { href: '/cleaner/instructions', key: 'instructions', icon: Book },
+] as const
 
 // "Tasks" also covers the task detail pages (/cleaner/<visitId>), so it is active whenever
 // none of the other sections is.
@@ -22,6 +24,7 @@ function isActive(pathname: string, href: string): boolean {
 export function CleanerSidebar() {
   const pathname = usePathname()
   const { user, logout } = useAuth()
+  const t = useT()
 
   const handleLogout = async () => {
     await logout()
@@ -36,7 +39,7 @@ export function CleanerSidebar() {
           <Link href="/" className="text-xl font-bold text-green-600">
             StayHost
           </Link>
-          <p className="text-xs text-gray-400 mt-1">Cleaner Portal</p>
+          <p className="text-xs text-gray-400 mt-1">{t.cleaner.nav.portal}</p>
         </div>
 
         <div className="p-4 border-b">
@@ -52,7 +55,7 @@ export function CleanerSidebar() {
         </div>
 
         <nav className="flex-1 p-4 space-y-1">
-          {cleanerNavItems.map(({ href, label, icon: Icon }) => (
+          {cleanerNavItems.map(({ href, key, icon: Icon }) => (
             <Link
               key={href}
               href={href}
@@ -62,18 +65,19 @@ export function CleanerSidebar() {
               )}
             >
               <Icon className="h-5 w-5" />
-              <span>{label}</span>
+              <span>{t.cleaner.nav[key]}</span>
             </Link>
           ))}
         </nav>
 
-        <div className="p-4 border-t">
+        <div className="p-4 border-t space-y-3">
+          <LanguageSwitch className="ml-4" />
           <button
             onClick={handleLogout}
             className="flex items-center gap-3 w-full px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
           >
             <LogOut className="h-5 w-5" />
-            <span>Logout</span>
+            <span>{t.cleaner.nav.logout}</span>
           </button>
         </div>
       </aside>
@@ -84,21 +88,24 @@ export function CleanerSidebar() {
           <p className="font-bold text-green-600 leading-tight">StayHost</p>
           <p className="text-xs text-gray-500 truncate">{user?.name}</p>
         </div>
-        <button
-          onClick={handleLogout}
-          aria-label="Logout"
-          className="h-11 w-11 -mr-2 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
-        >
-          <LogOut className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <LanguageSwitch />
+          <button
+            onClick={handleLogout}
+            aria-label={t.cleaner.nav.logout}
+            className="h-11 w-11 -mr-2 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
+          >
+            <LogOut className="h-5 w-5" />
+          </button>
+        </div>
       </header>
 
       {/* Phone: quick-nav bar */}
       <nav
-        aria-label="Cleaner sections"
+        aria-label={t.cleaner.nav.sections}
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t flex pb-[env(safe-area-inset-bottom)]"
       >
-        {cleanerNavItems.map(({ href, label, icon: Icon }) => {
+        {cleanerNavItems.map(({ href, key, icon: Icon }) => {
           const active = isActive(pathname, href)
           return (
             <Link
@@ -111,7 +118,7 @@ export function CleanerSidebar() {
               )}
             >
               <Icon className="h-5 w-5" />
-              <span className="text-[11px] font-medium">{label}</span>
+              <span className="text-[11px] font-medium">{t.cleaner.nav[key]}</span>
             </Link>
           )
         })}

@@ -5,6 +5,9 @@ import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/components/providers/auth-provider'
 import { Alert } from '@/components/ui/alert'
+import { translateError } from '@/lib/i18n'
+import { useLocale, useT } from '@/components/providers/locale-provider'
+import { LanguageSwitch } from '@/components/language-switch'
 
 export default function LoginPage() {
   return (
@@ -17,9 +20,12 @@ export default function LoginPage() {
 function LoginForm() {
   const searchParams = useSearchParams()
   const { login } = useAuth()
+  const locale = useLocale()
+  const l = useT().guest.login
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  // Kept as the server's English message; translated where it is shown.
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -61,12 +67,13 @@ function LoginForm() {
             Rääma 9a
           </h1>
           <div className="w-8 h-px bg-white/30 mx-auto mb-3" />
-          <p className="text-xs tracking-widest uppercase text-stone-400">Riverside Apartment</p>
+          <p className="text-xs tracking-widest uppercase text-stone-400">{l.tagline}</p>
         </Link>
       </div>
 
       {/* Right panel — form */}
-      <div className="flex-1 flex flex-col items-center justify-center px-8 py-16">
+      <div className="relative flex-1 flex flex-col items-center justify-center px-8 py-16">
+        <LanguageSwitch className="absolute top-4 right-4" />
         {/* Mobile logo */}
         <div className="lg:hidden text-center mb-12">
           <Link href="/">
@@ -79,18 +86,18 @@ function LoginForm() {
 
         <div className="w-full max-w-sm">
           <div className="mb-10">
-            <p className="text-xs tracking-widest uppercase text-stone-400 mb-2">Guest portal</p>
+            <p className="text-xs tracking-widest uppercase text-stone-400 mb-2">{l.eyebrow}</p>
             <h2 className="font-serif-display text-3xl font-light text-stone-800 tracking-wide">
-              Welcome back
+              {l.title}
             </h2>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            {error && <Alert variant="error">{error}</Alert>}
+            {error && <Alert variant="error">{translateError(error, locale)}</Alert>}
 
             <div>
               <label htmlFor="email" className="block text-xs tracking-widest uppercase text-stone-400 mb-2">
-                Email
+                {l.email}
               </label>
               <input
                 id="email"
@@ -99,14 +106,14 @@ function LoginForm() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="email"
-                placeholder="you@example.com"
+                placeholder={l.emailPlaceholder}
                 className="w-full border-0 border-b border-stone-200 focus:border-sky-600 focus:outline-none py-2 text-sm text-stone-800 placeholder:text-stone-300 bg-transparent transition-colors"
               />
             </div>
 
             <div>
               <label htmlFor="password" className="block text-xs tracking-widest uppercase text-stone-400 mb-2">
-                Password
+                {l.password}
               </label>
               <input
                 id="password"
@@ -125,13 +132,13 @@ function LoginForm() {
               disabled={loading}
               className="w-full mt-2 py-3 text-xs tracking-widest uppercase bg-stone-900 text-white hover:bg-sky-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? 'Signing in…' : 'Sign In'}
+              {loading ? l.signingIn : l.signIn}
             </button>
           </form>
 
           <div className="mt-10 pt-8 border-t border-stone-100 text-center">
             <Link href="/" className="text-xs tracking-widest uppercase text-stone-400 hover:text-stone-800 transition-colors">
-              ← Back to site
+              {l.backToSite}
             </Link>
           </div>
         </div>

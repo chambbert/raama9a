@@ -3,14 +3,13 @@ import { getCurrentUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { Card, CardContent } from '@/components/ui/card'
 import { ClipboardList, CheckCircle, Circle, Calendar } from 'lucide-react'
-
-function formatDate(date: Date | string) {
-  return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-}
+import { formatDate } from '@/lib/i18n'
+import { getDict } from '@/lib/i18n/server'
 
 export default async function CleanerPage() {
   const user = await getCurrentUser()
   if (!user) return null
+  const { locale, t } = await getDict()
 
   const visits = await prisma.visit.findMany({
     where: { cleanerId: user.id },
@@ -28,8 +27,8 @@ export default async function CleanerPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">My Assignments</h1>
-        <p className="text-gray-500">Apartments assigned for cleaning</p>
+        <h1 className="text-2xl font-bold text-gray-900">{t.cleaner.listTitle}</h1>
+        <p className="text-gray-500">{t.cleaner.listSubtitle}</p>
       </div>
 
       {visits.length === 0 ? (
@@ -37,8 +36,8 @@ export default async function CleanerPage() {
           <CardContent className="pt-6">
             <div className="text-center py-12">
               <ClipboardList className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">No Assignments Yet</h3>
-              <p className="text-gray-500">You have no cleaning assignments at the moment.</p>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">{t.cleaner.listEmptyTitle}</h3>
+              <p className="text-gray-500">{t.cleaner.listEmptyText}</p>
             </div>
           </CardContent>
         </Card>
@@ -63,15 +62,15 @@ export default async function CleanerPage() {
                     <div className="flex items-center gap-2 text-sm text-gray-600">
                       <Calendar className="h-4 w-4" />
                       <span>
-                        {formatDate(visit.checkIn)}
-                        {visit.checkOut ? ` – ${formatDate(visit.checkOut)}` : ''}
+                        {formatDate(visit.checkIn, locale)}
+                        {visit.checkOut ? ` – ${formatDate(visit.checkOut, locale)}` : ''}
                       </span>
                     </div>
 
                     {totalTasks > 0 ? (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-sm">
-                          <span className="text-gray-600">Progress</span>
+                          <span className="text-gray-600">{t.cleaner.progress}</span>
                           <span className={`font-medium ${isDone ? 'text-green-600' : 'text-amber-600'}`}>
                             {completedTasks}/{totalTasks}
                           </span>
@@ -84,19 +83,19 @@ export default async function CleanerPage() {
                         </div>
                       </div>
                     ) : (
-                      <p className="text-sm text-gray-400 italic">No tasks defined for this apartment</p>
+                      <p className="text-sm text-gray-400 italic">{t.cleaner.noTasksForApartment}</p>
                     )}
 
                     <div className="flex items-center gap-1 text-sm">
                       {isDone ? (
                         <>
                           <CheckCircle className="h-4 w-4 text-green-500" />
-                          <span className="text-green-600 font-medium">All done!</span>
+                          <span className="text-green-600 font-medium">{t.cleaner.allDone}</span>
                         </>
                       ) : (
                         <>
                           <Circle className="h-4 w-4 text-amber-400" />
-                          <span className="text-amber-600">In progress</span>
+                          <span className="text-amber-600">{t.cleaner.inProgress}</span>
                         </>
                       )}
                     </div>

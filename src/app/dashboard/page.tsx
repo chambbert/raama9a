@@ -4,7 +4,8 @@ import { findActiveVisit } from '@/lib/visits'
 import { redirect } from 'next/navigation'
 import { Key, Book, MapPin, Star, Calendar } from 'lucide-react'
 import Link from 'next/link'
-import { formatDate } from '@/lib/utils'
+import { formatDate } from '@/lib/i18n'
+import { getDict } from '@/lib/i18n/server'
 import { SearchBar } from '@/components/dashboard/search-bar'
 import { AnimatedCard } from '@/components/dashboard/animated-card'
 import { TutorialLauncher } from '@/components/dashboard/tutorial-launcher'
@@ -12,6 +13,9 @@ import { TutorialLauncher } from '@/components/dashboard/tutorial-launcher'
 export default async function DashboardPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
+
+  const { locale, t } = await getDict()
+  const o = t.guest.overview
 
   const now = new Date()
   const activeVisit = await findActiveVisit(user.id)
@@ -37,34 +41,34 @@ export default async function DashboardPage() {
   }))
 
   const hour = now.getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  const greeting = hour < 12 ? o.goodMorning : hour < 18 ? o.goodAfternoon : o.goodEvening
 
   const cards = [
     {
-      title: 'Key Codes',
+      title: o.keyCodesTitle,
       value: keyCodesCount,
-      description: 'Door codes & access pins',
+      description: o.keyCodesText,
       icon: Key,
       href: '/dashboard/key-codes',
     },
     {
-      title: 'Instructions',
+      title: o.instructionsTitle,
       value: instructionsCount,
-      description: 'How-to guides for appliances',
+      description: o.instructionsText,
       icon: Book,
       href: '/dashboard/instructions',
     },
     {
-      title: 'Sightseeing',
+      title: o.sightseeingTitle,
       value: sightseeingCount,
-      description: 'Local spots & hidden gems',
+      description: o.sightseeingText,
       icon: MapPin,
       href: '/dashboard/sightseeing',
     },
     {
-      title: 'Review',
+      title: o.reviewTitle,
       value: null,
-      description: 'Share your experience',
+      description: o.reviewText,
       icon: Star,
       href: '/dashboard/review',
     },
@@ -97,20 +101,20 @@ export default async function DashboardPage() {
                 <Calendar className="h-5 w-5 text-sky-400" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs tracking-widest uppercase text-stone-400 mb-1">Current stay</p>
+                <p className="text-xs tracking-widest uppercase text-stone-400 mb-1">{o.currentStay}</p>
                 <p className="font-serif-display text-xl font-light tracking-wide text-white">
                   {activeVisit.apartment.name}
                 </p>
                 <p className="text-sm text-stone-400 mt-0.5 truncate">{activeVisit.apartment.address}</p>
                 <div className="flex gap-8 mt-4">
                   <div>
-                    <p className="text-xs tracking-widest uppercase text-stone-500">Check-in</p>
-                    <p className="text-sm text-stone-200 mt-0.5">{formatDate(activeVisit.checkIn)}</p>
+                    <p className="text-xs tracking-widest uppercase text-stone-500">{o.checkIn}</p>
+                    <p className="text-sm text-stone-200 mt-0.5">{formatDate(activeVisit.checkIn, locale)}</p>
                   </div>
                   {activeVisit.checkOut && (
                     <div>
-                      <p className="text-xs tracking-widest uppercase text-stone-500">Check-out</p>
-                      <p className="text-sm text-stone-200 mt-0.5">{formatDate(activeVisit.checkOut)}</p>
+                      <p className="text-xs tracking-widest uppercase text-stone-500">{o.checkOut}</p>
+                      <p className="text-sm text-stone-200 mt-0.5">{formatDate(activeVisit.checkOut, locale)}</p>
                     </div>
                   )}
                 </div>
@@ -121,7 +125,7 @@ export default async function DashboardPage() {
       ) : (
         <div className="border border-stone-200 bg-white/80 backdrop-blur-sm p-6 text-center">
           <p className="text-sm text-stone-400">
-            No active stay. Key codes will appear here during your visit.
+            {o.noActiveStay}
           </p>
         </div>
       )}

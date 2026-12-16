@@ -3,6 +3,7 @@ import { Lock } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth'
 import { findKeyCodesFor } from '@/lib/key-codes'
 import { KeyCodeCard } from '@/components/dashboard/key-code-card'
+import { getDict } from '@/lib/i18n/server'
 
 export default async function CleanerKeyCodesPage() {
   // Checked here as well as in the layout: this page hands out door codes, so it does not
@@ -12,23 +13,24 @@ export default async function CleanerKeyCodesPage() {
   if (user.role !== 'CLEANER') redirect('/dashboard')
 
   const { keyCodes } = await findKeyCodesFor(user)
+  const { t } = await getDict()
 
   return (
     <div className="space-y-6 max-w-2xl">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Key Codes</h1>
-        <p className="text-gray-500">Door and lock codes for the apartment</p>
+        <h1 className="text-2xl font-bold text-gray-900">{t.cleaner.keyCodesTitle}</h1>
+        <p className="text-gray-500">{t.cleaner.keyCodesSubtitle}</p>
       </div>
 
       <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
         <Lock className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
-        <p className="text-sm text-amber-800">These codes are confidential. Please do not share them.</p>
+        <p className="text-sm text-amber-800">{t.cleaner.keyCodesConfidential}</p>
       </div>
 
       {keyCodes.length === 0 ? (
         <div className="rounded-lg border bg-white p-10 text-center">
-          <p className="font-medium text-gray-900 mb-1">No codes available</p>
-          <p className="text-sm text-gray-500">No key codes are set up right now. Contact the host.</p>
+          <p className="font-medium text-gray-900 mb-1">{t.cleaner.keyCodesEmptyTitle}</p>
+          <p className="text-sm text-gray-500">{t.cleaner.keyCodesEmptyText}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">

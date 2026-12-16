@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { ChevronDown, PlayCircle, X } from 'lucide-react'
 import Image from 'next/image'
 import { AnimatedCard } from './animated-card'
+import { fill } from '@/lib/i18n'
+import { useT } from '@/components/providers/locale-provider'
 
 interface Instruction {
   id: string
@@ -31,6 +33,7 @@ export function InstructionAccordion({
   highlight,
   onPlayTutorial,
 }: InstructionAccordionProps) {
+  const i = useT().shared.instructions
   const [openCategories, setOpenCategories] = useState<Set<string>>(
     new Set(categories.length > 0 ? [categories[0]] : [])
   )
@@ -100,7 +103,7 @@ export function InstructionAccordion({
                                   setZoomedImage({ url: instruction.imageUrl!, alt: instruction.title })
                                 }}
                                 className="relative block w-full h-56 cursor-zoom-in"
-                                aria-label={`View ${instruction.title} image full size`}
+                                aria-label={fill(i.viewImage, { title: instruction.title })}
                               >
                                 <Image
                                   src={instruction.imageUrl}
@@ -142,7 +145,7 @@ export function InstructionAccordion({
           <button
             onClick={() => setZoomedImage(null)}
             className="absolute top-6 right-6 z-10 p-2 text-white/70 hover:text-white transition-colors"
-            aria-label="Close"
+            aria-label={i.close}
           >
             <X className="h-7 w-7" />
           </button>

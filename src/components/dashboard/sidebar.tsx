@@ -5,18 +5,22 @@ import { usePathname } from 'next/navigation'
 import { useAuth } from '@/components/providers/auth-provider'
 import { cn } from '@/lib/utils'
 import { Home, Key, Book, MapPin, Star, LogOut, User } from 'lucide-react'
+import { useT } from '@/components/providers/locale-provider'
+import { LanguageSwitch } from '@/components/language-switch'
 
+// `key` names the label in t.guest.nav.
 const navItems = [
-  { href: '/dashboard', label: 'Overview', icon: Home },
-  { href: '/dashboard/key-codes', label: 'Key Codes', icon: Key },
-  { href: '/dashboard/instructions', label: 'Instructions', icon: Book },
-  { href: '/dashboard/sightseeing', label: 'Sightseeing', icon: MapPin },
-  { href: '/dashboard/review', label: 'Review', icon: Star },
-]
+  { href: '/dashboard', key: 'overview', icon: Home },
+  { href: '/dashboard/key-codes', key: 'keyCodes', icon: Key },
+  { href: '/dashboard/instructions', key: 'instructions', icon: Book },
+  { href: '/dashboard/sightseeing', key: 'sightseeing', icon: MapPin },
+  { href: '/dashboard/review', key: 'review', icon: Star },
+] as const
 
 export function DashboardSidebar() {
   const pathname = usePathname()
   const { user, logout } = useAuth()
+  const nav = useT().guest.nav
 
   const handleLogout = async () => {
     await logout()
@@ -39,7 +43,7 @@ export function DashboardSidebar() {
 
         {/* Nav */}
         <nav className="flex-1 px-4 py-6 space-y-1">
-          {navItems.map(({ href, label, icon: Icon }) => {
+          {navItems.map(({ href, key, icon: Icon }) => {
             const isActive = pathname === href
             return (
               <Link
@@ -53,7 +57,7 @@ export function DashboardSidebar() {
                 )}
               >
                 <Icon className="h-4 w-4 flex-shrink-0" />
-                <span className="text-xs tracking-widest uppercase">{label}</span>
+                <span className="text-xs tracking-widest uppercase">{nav[key]}</span>
               </Link>
             )
           })}
@@ -70,35 +74,39 @@ export function DashboardSidebar() {
               <p className="text-xs text-stone-500 truncate">{user?.email}</p>
             </div>
           </div>
+          <LanguageSwitch variant="dark" />
           <button
             onClick={handleLogout}
             className="flex items-center gap-2 text-xs tracking-widest uppercase text-stone-500 hover:text-white transition-colors"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Logout
+            {nav.logout}
           </button>
         </div>
       </aside>
 
       {/* ── Mobile top bar ── */}
-      <header className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-stone-900 flex items-center justify-between px-5 py-4 border-b border-stone-800">
+      <header className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-stone-900 flex items-center justify-between px-5 py-2.5 border-b border-stone-800">
         <Link href="/">
           <span className="font-serif-display text-lg font-light tracking-widest text-white uppercase">
             Rääma 9a
           </span>
         </Link>
-        <button
-          onClick={handleLogout}
-          className="text-stone-400 hover:text-white transition-colors"
-          aria-label="Logout"
-        >
-          <LogOut className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-4">
+          <LanguageSwitch variant="dark" />
+          <button
+            onClick={handleLogout}
+            className="text-stone-400 hover:text-white transition-colors"
+            aria-label={nav.logout}
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
       </header>
 
       {/* ── Mobile bottom nav ── */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-stone-900 border-t border-stone-800 flex">
-        {navItems.map(({ href, label, icon: Icon }) => {
+        {navItems.map(({ href, key, icon: Icon }) => {
           const isActive = pathname === href
           return (
             <Link
@@ -110,7 +118,7 @@ export function DashboardSidebar() {
               )}
             >
               <Icon className="h-5 w-5" />
-              <span className="text-[9px] tracking-wider uppercase">{label}</span>
+              <span className="text-[9px] tracking-wider uppercase">{nav[key]}</span>
             </Link>
           )
         })}

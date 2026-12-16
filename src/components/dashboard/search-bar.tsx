@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { Search, Loader2, Book, MapPin, Key } from 'lucide-react'
 import Link from 'next/link'
+import { useT } from '@/components/providers/locale-provider'
 
 interface SearchResult {
   id: string
@@ -13,13 +14,15 @@ interface SearchResult {
   href: string
 }
 
-const typeConfig = {
-  instruction: { label: 'Instructions', icon: Book },
-  sightseeing: { label: 'Sightseeing', icon: MapPin },
-  keycode: { label: 'Key Codes', icon: Key },
+// The label of each type is t.guest.search[type].
+const typeIcons = {
+  instruction: Book,
+  sightseeing: MapPin,
+  keycode: Key,
 } as const
 
 export function SearchBar() {
+  const s = useT().guest.search
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<SearchResult[]>([])
   const [isOpen, setIsOpen] = useState(false)
@@ -68,7 +71,7 @@ export function SearchBar() {
           value={query}
           onChange={(e) => handleChange(e.target.value)}
           onFocus={() => results.length > 0 && setIsOpen(true)}
-          placeholder="Search instructions, places, key codes…"
+          placeholder={s.placeholder}
           className="w-full pl-10 pr-10 py-3 bg-white border border-stone-100 text-sm text-stone-800 placeholder:text-stone-300 focus:outline-none focus:border-sky-300 transition-colors"
         />
         {isLoading && (
@@ -79,16 +82,16 @@ export function SearchBar() {
       {isOpen && (
         <div className="absolute z-50 mt-1 w-full bg-white border border-stone-100 shadow-lg max-h-80 overflow-y-auto">
           {results.length === 0 && !isLoading ? (
-            <div className="px-4 py-4 text-xs text-stone-400 tracking-wide">No results found</div>
+            <div className="px-4 py-4 text-xs text-stone-400 tracking-wide">{s.noResults}</div>
           ) : (
             Object.entries(grouped).map(([type, items]) => {
-              const config = typeConfig[type as keyof typeof typeConfig]
-              const Icon = config.icon
+              const typeKey = type as keyof typeof typeIcons
+              const Icon = typeIcons[typeKey]
               return (
                 <div key={type}>
                   <div className="px-4 py-2 bg-stone-50 border-b border-stone-100 flex items-center gap-2">
                     <Icon className="h-3 w-3 text-sky-600" />
-                    <span className="text-xs tracking-widest uppercase text-stone-400">{config.label}</span>
+                    <span className="text-xs tracking-widest uppercase text-stone-400">{s[typeKey]}</span>
                   </div>
                   {items.map((result) => (
                     <Link

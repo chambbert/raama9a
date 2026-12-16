@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { MapPin } from 'lucide-react'
 import Image from 'next/image'
 import { AnimatedCard } from './animated-card'
+import { useT } from '@/components/providers/locale-provider'
 
 interface SightseeingItem {
   id: string
@@ -21,6 +22,7 @@ interface SightseeingFilterProps {
 }
 
 export function SightseeingFilter({ categories, allItems, highlight }: SightseeingFilterProps) {
+  const s = useT().guest.sightseeing
   const [activeCategory, setActiveCategory] = useState<string | null>(null)
 
   const filteredItems = activeCategory
@@ -39,7 +41,7 @@ export function SightseeingFilter({ categories, allItems, highlight }: Sightseei
               : 'border-stone-200 text-stone-500 hover:border-stone-400'
           }`}
         >
-          All
+          {s.all}
         </button>
         {categories.map((category) => (
           <button
@@ -98,7 +100,7 @@ export function SightseeingFilter({ categories, allItems, highlight }: Sightseei
 
       {filteredItems.length === 0 && (
         <div className="text-center py-12">
-          <p className="text-xs tracking-widest uppercase text-stone-400">No places in this category</p>
+          <p className="text-xs tracking-widest uppercase text-stone-400">{s.noneInCategory}</p>
         </div>
       )}
     </div>

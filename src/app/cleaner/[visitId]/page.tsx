@@ -12,6 +12,8 @@ import {
   CheckCircle2, Circle, ArrowLeft, Calendar,
   Camera, Trash2, AlertTriangle, Plus, X, Loader2,
 } from 'lucide-react'
+import { fill, formatDate, translateError } from '@/lib/i18n'
+import { useLocale, useT } from '@/components/providers/locale-provider'
 
 type Task = {
   id: string
@@ -19,13 +21,6 @@ type Task = {
   description: string | null
   frequency: 'EVERY_VISIT' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY'
   order: number
-}
-
-const FREQUENCY_LABELS: Record<Task['frequency'], string> = {
-  EVERY_VISIT: 'Every visit',
-  WEEKLY: 'Weekly',
-  MONTHLY: 'Monthly',
-  QUARTERLY: 'Quarterly',
 }
 
 type Completion = {
@@ -54,19 +49,11 @@ type VisitData = {
   incidentReports: Incident[]
 }
 
-function formatDate(date: string) {
-  return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
 function isVideo(url: string) {
   return /\.(mp4|mov|webm)$/i.test(url)
 }
 
-const INCIDENT_TYPES = [
-  { value: 'broken', label: 'Something is broken' },
-  { value: 'stolen', label: 'Something is missing/stolen' },
-  { value: 'other', label: 'Other issue' },
-]
+const INCIDENT_TYPES = ['broken', 'stolen', 'other']
 
 const TYPE_BADGE: Record<string, string> = {
   broken: 'bg-orange-100 text-orange-700',
@@ -80,12 +67,15 @@ export default function CleanerVisitPage() {
   const params = useParams()
   const router = useRouter()
   const visitId = params.visitId as string
+  const t = useT()
+  const locale = useLocale()
 
   const [visit, setVisit] = useState<VisitData | null>(null)
   const [completions, setCompletions] = useState<Map<string, Completion>>(new Map())
   const [incidents, setIncidents] = useState<Incident[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  // A dictionary key, not the text: the message then follows a language switch.
+  const [error, setError] = useState<'' | 'loadFailed' | 'visitNotFound' | 'genericError'>('')
 
   // Task toggling
   const [toggling, setToggling] = useState<string | null>(null)
@@ -112,19 +102,19 @@ export default function CleanerVisitPage() {
         const res = await fetch('/api/cleaner/assignments', { credentials: 'include' })
         if (!res.ok) {
           if (res.status === 403 || res.status === 401) { router.push('/login'); return }
-          setError('Failed to load visit data')
+          setError('loadFailed')
           return
         }
         const data = await res.json()
         const found = data.visits.find((v: VisitData) => v.id === visitId)
-        if (!found) { setError('Visit not found or not assigned to you'); return }
+        if (!found) { setError('visitNotFound'); return }
         setVisit(found)
         const map = new Map<string, Completion>()
         for (const c of found.taskCompletions) map.set(c.taskId, c)
         setCompletions(map)
         setIncidents(found.incidentReports ?? [])
       } catch {
-        setError('An error occurred')
+        setError('genericError')
       } finally {
         setLoading(false)
       }
@@ -247,7 +237,7 @@ export default function CleanerVisitPage() {
   const submitIncident = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!incidentForm.description.trim()) {
-      setIncidentError('Please describe the issue')
+      setIncidentError(t.cleaner.descriptionRequired)
       return
     }
     setIncidentError('')
@@ -275,10 +265,10 @@ export default function CleanerVisitPage() {
         setIncidentPreview(null)
       } else {
         const data = await res.json()
-        setIncidentError(data.error || 'Failed to submit report')
+        setIncidentError(data.error ? translateError(data.error, locale) : t.cleaner.submitFailed)
       }
     } catch {
-      setIncidentError('An error occurred')
+      setIncidentError(t.cleaner.genericError)
     } finally {
       setSubmittingIncident(false)
     }
@@ -290,9 +280,9 @@ export default function CleanerVisitPage() {
     return (
       <div className="space-y-4">
         <Link href="/cleaner" className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700">
-          <ArrowLeft className="h-4 w-4" /> Back to assignments
+          <ArrowLeft className="h-4 w-4" /> {t.cleaner.backToAssignments}
         </Link>
-        <Alert variant="error">{error}</Alert>
+        <Alert variant="error">{t.cleaner[error]}</Alert>
       </div>
     )
   }
@@ -318,15 +308,15 @@ export default function CleanerVisitPage() {
       {/* Header */}
       <div>
         <Link href="/cleaner" className="inline-flex items-center gap-2 min-h-11 text-sm text-gray-500 hover:text-gray-700 mb-2">
-          <ArrowLeft className="h-4 w-4" /> Back to assignments
+          <ArrowLeft className="h-4 w-4" /> {t.cleaner.backToAssignments}
         </Link>
         <h1 className="text-2xl font-bold text-gray-900">{visit.apartment.name}</h1>
         <p className="text-gray-500">{visit.apartment.address}</p>
         <div className="flex items-center gap-2 text-sm text-gray-600 mt-2">
           <Calendar className="h-4 w-4" />
           <span>
-            {formatDate(visit.checkIn)}
-            {visit.checkOut ? ` – ${formatDate(visit.checkOut)}` : ''}
+            {formatDate(visit.checkIn, locale)}
+            {visit.checkOut ? ` – ${formatDate(visit.checkOut, locale)}` : ''}
           </span>
         </div>
       </div>
@@ -337,7 +327,7 @@ export default function CleanerVisitPage() {
           <CardContent className="pt-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-sm font-medium text-gray-700">
-                {isDone ? 'All tasks complete!' : `${completedCount} of ${totalTasks} tasks done`}
+                {isDone ? t.cleaner.allTasksComplete : fill(t.cleaner.tasksDone, { done: completedCount, total: totalTasks })}
               </span>
               <span className={`text-sm font-bold ${isDone ? 'text-green-600' : 'text-amber-600'}`}>
                 {progress}%
@@ -356,12 +346,12 @@ export default function CleanerVisitPage() {
       {/* Task checklist */}
       <Card>
         <CardHeader>
-          <CardTitle>Cleaning Checklist</CardTitle>
+          <CardTitle>{t.cleaner.checklistTitle}</CardTitle>
         </CardHeader>
         <CardContent>
           {tasks.length === 0 ? (
             <p className="text-gray-500 text-sm italic py-4 text-center">
-              No cleaning tasks defined for this apartment yet.
+              {t.cleaner.checklistEmpty}
             </p>
           ) : (
             <div className="space-y-3">
@@ -392,7 +382,7 @@ export default function CleanerVisitPage() {
                           </p>
                           {task.frequency !== 'EVERY_VISIT' && (
                             <span className="text-xs font-medium text-blue-700 bg-blue-100 rounded-full px-2 py-0.5 flex-shrink-0">
-                              {FREQUENCY_LABELS[task.frequency]}
+                              {t.cleaner.frequency[task.frequency] ?? task.frequency}
                             </span>
                           )}
                         </div>
@@ -413,16 +403,16 @@ export default function CleanerVisitPage() {
                               <button onClick={() => setLightboxUrl(url)} className="block">
                                 {isVideo(url) ? (
                                   <div className="w-16 h-16 bg-gray-900 rounded-lg flex items-center justify-center text-white text-xs font-medium">
-                                    ▶ Video
+                                    ▶ {t.cleaner.video}
                                   </div>
                                 ) : (
                                   // eslint-disable-next-line @next/next/no-img-element
-                                  <img src={url} alt="Proof" className="w-16 h-16 object-cover rounded-lg" />
+                                  <img src={url} alt={t.cleaner.proofAlt} className="w-16 h-16 object-cover rounded-lg" />
                                 )}
                               </button>
                               <button
                                 onClick={() => removeTaskMedia(task.id, url)}
-                                aria-label="Remove this photo or video"
+                                aria-label={t.cleaner.removeMedia}
                                 // Always shown on touch screens — there is no hover to reveal it there.
                                 className="absolute -top-2.5 -right-2.5 w-7 h-7 bg-red-500 rounded-full text-white items-center justify-center flex lg:w-5 lg:h-5 lg:-top-1.5 lg:-right-1.5 lg:hidden lg:group-hover:flex"
                               >
@@ -439,11 +429,11 @@ export default function CleanerVisitPage() {
                           >
                             {isUploading
                               ? <Loader2 className="h-4 w-4 animate-spin" />
-                              : <><Camera className="h-4 w-4" /><span className="text-xs mt-0.5">Proof</span></>}
+                              : <><Camera className="h-4 w-4" /><span className="text-xs mt-0.5">{t.cleaner.proof}</span></>}
                           </button>
                         </div>
                         {media.length === 0 && (
-                          <p className="text-xs text-gray-400">Tap the camera to add a photo or video as proof</p>
+                          <p className="text-xs text-gray-400">{t.cleaner.proofHint}</p>
                         )}
                       </div>
                     )}
@@ -459,7 +449,7 @@ export default function CleanerVisitPage() {
       {isDone && (
         <div className="text-center py-2">
           <div className="inline-flex items-center gap-2 bg-green-50 text-green-700 px-6 py-3 rounded-full font-medium">
-            <CheckCircle2 className="h-5 w-5" /> Cleaning complete — great work!
+            <CheckCircle2 className="h-5 w-5" /> {t.cleaner.cleaningComplete}
           </div>
         </div>
       )}
@@ -470,21 +460,21 @@ export default function CleanerVisitPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500" />
-              Incident Reports
+              {t.cleaner.incidentsTitle}
             </CardTitle>
             <Button
               variant="outline"
               onClick={() => { setIncidentModalOpen(true); setIncidentError('') }}
               className="h-11 lg:h-8 text-sm whitespace-nowrap"
             >
-              <Plus className="h-3 w-3 mr-1" /> Report Issue
+              <Plus className="h-3 w-3 mr-1" /> {t.cleaner.reportIssue}
             </Button>
           </div>
         </CardHeader>
         <CardContent>
           {incidents.length === 0 ? (
             <p className="text-sm text-gray-400 italic text-center py-4">
-              No incidents reported for this visit.
+              {t.cleaner.incidentsEmpty}
             </p>
           ) : (
             <div className="space-y-3">
@@ -492,9 +482,9 @@ export default function CleanerVisitPage() {
                 <div key={incident.id} className="border rounded-lg p-3 space-y-2">
                   <div className="flex items-center gap-2">
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${TYPE_BADGE[incident.type] ?? TYPE_BADGE.other}`}>
-                      {incident.type === 'broken' ? 'Broken' : incident.type === 'stolen' ? 'Stolen' : 'Other'}
+                      {t.cleaner.incidentBadge[incident.type] ?? t.cleaner.incidentBadge.other}
                     </span>
-                    <span className="text-xs text-gray-400">{formatDate(incident.createdAt)}</span>
+                    <span className="text-xs text-gray-400">{formatDate(incident.createdAt, locale)}</span>
                   </div>
                   <p className="text-sm text-gray-700">{incident.description}</p>
                   {incident.mediaUrls.length > 0 && (
@@ -505,7 +495,7 @@ export default function CleanerVisitPage() {
                             <div className="w-16 h-16 bg-gray-900 rounded-lg flex items-center justify-center text-white text-xs">▶</div>
                           ) : (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={url} alt="Incident" className="w-16 h-16 object-cover rounded-lg hover:opacity-90" />
+                            <img src={url} alt={t.cleaner.incidentAlt} className="w-16 h-16 object-cover rounded-lg hover:opacity-90" />
                           )}
                         </button>
                       ))}
@@ -522,30 +512,30 @@ export default function CleanerVisitPage() {
       <Modal
         isOpen={incidentModalOpen}
         onClose={() => setIncidentModalOpen(false)}
-        title="Report an Issue"
+        title={t.cleaner.incidentModalTitle}
       >
         <form onSubmit={submitIncident} className="space-y-4">
           {incidentError && <Alert variant="error">{incidentError}</Alert>}
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Issue Type</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t.cleaner.issueType}</label>
             <select
               value={incidentForm.type}
               onChange={(e) => setIncidentForm({ ...incidentForm, type: e.target.value })}
               className="w-full h-10 rounded-md border border-gray-300 px-3"
             >
-              {INCIDENT_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>{t.label}</option>
+              {INCIDENT_TYPES.map((type) => (
+                <option key={type} value={type}>{t.cleaner.incidentType[type] ?? type}</option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t.cleaner.description}</label>
             <textarea
               value={incidentForm.description}
               onChange={(e) => setIncidentForm({ ...incidentForm, description: e.target.value })}
-              placeholder="Describe the issue in detail..."
+              placeholder={t.cleaner.descriptionPlaceholder}
               rows={3}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-red-500"
               required
@@ -554,13 +544,13 @@ export default function CleanerVisitPage() {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Photo / Video (Optional)
+              {t.cleaner.mediaOptional}
             </label>
             {incidentFile ? (
               <div className="space-y-2">
                 {incidentPreview ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={incidentPreview} alt="Preview" className="h-32 rounded-lg object-cover" />
+                  <img src={incidentPreview} alt={t.cleaner.previewAlt} className="h-32 rounded-lg object-cover" />
                 ) : (
                   <div className="h-16 bg-gray-900 rounded-lg flex items-center justify-center text-white text-sm">
                     {incidentFile.name}
@@ -571,13 +561,13 @@ export default function CleanerVisitPage() {
                   onClick={() => { setIncidentFile(null); setIncidentPreview(null) }}
                   className="flex items-center gap-1 text-sm text-red-500 hover:text-red-600"
                 >
-                  <Trash2 className="h-3 w-3" /> Remove
+                  <Trash2 className="h-3 w-3" /> {t.cleaner.remove}
                 </button>
               </div>
             ) : (
               <label className="flex items-center justify-center gap-2 h-20 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50 text-sm text-gray-500">
                 <Camera className="h-5 w-5" />
-                <span>Tap to add photo or video</span>
+                <span>{t.cleaner.addMedia}</span>
                 <input
                   type="file"
                   accept={ACCEPT}
@@ -595,10 +585,10 @@ export default function CleanerVisitPage() {
               onClick={() => setIncidentModalOpen(false)}
               className="flex-1"
             >
-              Cancel
+              {t.cleaner.cancel}
             </Button>
             <Button type="submit" loading={submittingIncident} className="flex-1">
-              Submit Report
+              {t.cleaner.submitReport}
             </Button>
           </div>
         </form>
@@ -621,7 +611,7 @@ export default function CleanerVisitPage() {
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={lightboxUrl}
-              alt="Media"
+              alt={t.cleaner.mediaAlt}
               className="max-w-full max-h-full rounded-lg object-contain"
             />
           )}

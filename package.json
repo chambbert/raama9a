@@ -17,6 +17,7 @@
     "test:visits": "tsx src/lib/visits.smoke.ts",
     "test:availability": "tsx src/lib/availability.smoke.ts",
     "test:ical": "tsx src/lib/ical.smoke.ts",
+    "test:i18n": "TZ=Pacific/Kiritimati tsx src/lib/i18n.smoke.ts",
     "optimize:uploads": "tsx scripts/optimize-existing-uploads.ts",
     "clean": "rm -rf .next node_modules",
     "prebuild": "prisma generate"

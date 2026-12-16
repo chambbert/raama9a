@@ -6,6 +6,8 @@ import { useAuth } from '@/components/providers/auth-provider'
 import { Alert } from '@/components/ui/alert'
 import { Star, CheckCircle, Calendar, ImagePlus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { formatDate, translateError } from '@/lib/i18n'
+import { useLocale, useT } from '@/components/providers/locale-provider'
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
@@ -21,24 +23,10 @@ interface ReviewFormProps {
   visits: Visit[]
 }
 
-const ratingDescriptions: Record<number, string> = {
-  1: "We're sorry to hear that — we'll do better.",
-  2: 'Thanks for the honesty — we appreciate your input.',
-  3: 'Solid stay! Any tips on how we can improve?',
-  4: 'Wonderful — glad you had a great time!',
-  5: 'Amazing! You made our day!',
-}
-
-function formatDate(date: string) {
-  return new Date(date).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
-}
-
 export function ReviewForm({ visits }: ReviewFormProps) {
   const { user } = useAuth()
+  const locale = useLocale()
+  const r = useT().guest.review
   const [rating, setRating] = useState(0)
   const [hoveredRating, setHoveredRating] = useState(0)
   const [name, setName] = useState(user?.name || '')
@@ -55,11 +43,11 @@ export function ReviewForm({ visits }: ReviewFormProps) {
     if (!file) return
 
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      setError('Invalid file type. Allowed: JPEG, PNG, WebP, GIF')
+      setError(r.invalidFileType)
       return
     }
     if (file.size > MAX_IMAGE_SIZE) {
-      setError('File size must be less than 5MB')
+      setError(r.fileTooLarge)
       return
     }
 
@@ -79,8 +67,8 @@ export function ReviewForm({ visits }: ReviewFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
-    if (rating === 0) { setError('Please select a rating'); return }
-    if (comment.length < 10) { setError('Please write at least 10 characters'); return }
+    if (rating === 0) { setError(r.selectRating); return }
+    if (comment.length < 10) { setError(r.commentTooShort); return }
     setLoading(true)
     try {
       const body = new FormData()
@@ -97,10 +85,10 @@ export function ReviewForm({ visits }: ReviewFormProps) {
         setSubmitted(true)
       } else {
         const data = await res.json()
-        setError(data.error || 'Failed to submit review')
+        setError(data.error ? translateError(data.error, locale) : r.submitFailed)
       }
     } catch {
-      setError('An error occurred')
+      setError(translateError('An error occurred', locale))
     } finally {
       setLoading(false)
     }
@@ -111,9 +99,9 @@ export function ReviewForm({ visits }: ReviewFormProps) {
       <div className="max-w-lg">
         <div className="bg-white/80 backdrop-blur-sm border border-stone-100 p-12 text-center">
           <CheckCircle className="h-10 w-10 text-sky-600 mx-auto mb-5" />
-          <h2 className="font-serif-display text-2xl font-light text-stone-800 mb-2">Thank you</h2>
+          <h2 className="font-serif-display text-2xl font-light text-stone-800 mb-2">{r.thankYou}</h2>
           <p className="text-sm text-stone-400">
-            Your review has been submitted and is pending approval.
+            {r.submitted}
           </p>
         </div>
       </div>
@@ -123,9 +111,9 @@ export function ReviewForm({ visits }: ReviewFormProps) {
   return (
     <div className="max-w-lg space-y-8">
       <div>
-        <p className="text-xs tracking-widest uppercase text-sky-600 mb-1">Share your experience</p>
+        <p className="text-xs tracking-widest uppercase text-sky-600 mb-1">{r.eyebrow}</p>
         <h1 className="font-serif-display text-3xl font-light text-stone-800 tracking-wide">
-          Leave a Review
+          {r.title}
         </h1>
       </div>
 
@@ -141,8 +129,8 @@ export function ReviewForm({ visits }: ReviewFormProps) {
               <div>
                 <p className="text-sm text-stone-700">{visit.apartment.name}</p>
                 <p className="text-xs text-stone-400 mt-0.5">
-                  {formatDate(visit.checkIn)}
-                  {visit.checkOut && ` – ${formatDate(visit.checkOut)}`}
+                  {formatDate(visit.checkIn, locale)}
+                  {visit.checkOut && ` – ${formatDate(visit.checkOut, locale)}`}
                 </p>
               </div>
             </div>
@@ -156,7 +144,7 @@ export function ReviewForm({ visits }: ReviewFormProps) {
 
           {/* Stars */}
           <div>
-            <p className="text-xs tracking-widest uppercase text-stone-400 mb-4">Rating</p>
+            <p className="text-xs tracking-widest uppercase text-stone-400 mb-4">{r.rating}</p>
             <div className="flex gap-3">
               {[1, 2, 3, 4, 5].map((star) => {
                 const isActive = (hoveredRating || rating) >= star
@@ -181,7 +169,7 @@ export function ReviewForm({ visits }: ReviewFormProps) {
             </div>
             {rating > 0 && (
               <p className="text-xs text-stone-500 mt-2 animate-fade-in">
-                {ratingDescriptions[rating]}
+                {r.ratingDescriptions[rating - 1]}
               </p>
             )}
           </div>
@@ -189,7 +177,7 @@ export function ReviewForm({ visits }: ReviewFormProps) {
           {/* Name */}
           <div>
             <label htmlFor="name" className="block text-xs tracking-widest uppercase text-stone-400 mb-2">
-              Your Name
+              {r.nameLabel}
             </label>
             <input
               id="name"
@@ -197,7 +185,7 @@ export function ReviewForm({ visits }: ReviewFormProps) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              placeholder="Your name"
+              placeholder={r.namePlaceholder}
               className="w-full border-0 border-b border-stone-200 focus:border-sky-600 focus:outline-none py-2 text-sm text-stone-800 placeholder:text-stone-300 bg-transparent transition-colors"
             />
           </div>
@@ -205,7 +193,7 @@ export function ReviewForm({ visits }: ReviewFormProps) {
           {/* Comment */}
           <div>
             <label htmlFor="comment" className="block text-xs tracking-widest uppercase text-stone-400 mb-2">
-              Your Review
+              {r.commentLabel}
             </label>
             <textarea
               id="comment"
@@ -213,7 +201,7 @@ export function ReviewForm({ visits }: ReviewFormProps) {
               onChange={(e) => setComment(e.target.value)}
               required
               rows={5}
-              placeholder="Tell us about your experience..."
+              placeholder={r.commentPlaceholder}
               className="w-full border-0 border-b border-stone-200 focus:border-sky-600 focus:outline-none py-2 text-sm text-stone-800 placeholder:text-stone-300 bg-transparent transition-colors resize-none"
             />
           </div>
@@ -221,7 +209,7 @@ export function ReviewForm({ visits }: ReviewFormProps) {
           {/* Photo */}
           <div>
             <label className="block text-xs tracking-widest uppercase text-stone-400 mb-2">
-              Add a Photo (Optional)
+              {r.photoLabel}
             </label>
             {imagePreview ? (
               <div className="relative w-32 h-32">
@@ -241,7 +229,7 @@ export function ReviewForm({ visits }: ReviewFormProps) {
                 className="flex items-center gap-2 text-xs tracking-wider uppercase text-stone-500 border border-dashed border-stone-300 px-4 py-3 hover:border-sky-600 hover:text-sky-600 transition-colors"
               >
                 <ImagePlus className="h-4 w-4" />
-                Upload Photo
+                {r.uploadPhoto}
               </button>
             )}
             <input
@@ -258,7 +246,7 @@ export function ReviewForm({ visits }: ReviewFormProps) {
             disabled={loading}
             className="w-full py-3 text-xs tracking-widest uppercase bg-stone-900 text-white hover:bg-sky-600 transition-colors disabled:opacity-50"
           >
-            {loading ? 'Submitting…' : 'Submit Review'}
+            {loading ? r.submitting : r.submit}
           </button>
         </form>
       </div>

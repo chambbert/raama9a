@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react'
 import Image from 'next/image'
 import { X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { fill } from '@/lib/i18n'
+import { useT } from '@/components/providers/locale-provider'
 
 export interface TutorialStep {
   id: string
@@ -76,6 +78,7 @@ export function TutorialOverlay({
   onClose,
   onComplete,
 }: TutorialOverlayProps) {
+  const tu = useT().shared.tutorial
   const [currentStep, setCurrentStep] = useState(initialStep)
 
   useEffect(() => {
@@ -117,14 +120,14 @@ export function TutorialOverlay({
           onClick={handleSkip}
           className="absolute top-3 right-3 z-20 flex items-center gap-1 px-3 py-1.5 text-xs tracking-widest uppercase text-stone-400 hover:text-stone-600 transition-colors"
         >
-          Skip <X className="h-3 w-3" />
+          {tu.skip} <X className="h-3 w-3" />
         </button>
 
         <StepImages step={step} />
 
         <div className="p-8 pt-6">
           <p className="text-xs tracking-widest uppercase text-sky-600 mb-3">
-            Step {currentStep + 1} of {steps.length}
+            {fill(tu.stepOf, { n: currentStep + 1, total: steps.length })}
           </p>
 
           <h2 className="font-serif-display text-2xl font-light text-stone-800 tracking-wide mb-4">
@@ -154,15 +157,15 @@ export function TutorialOverlay({
                 className="flex items-center gap-1.5 px-4 py-2.5 text-sm text-stone-500 hover:text-stone-800 border border-stone-200 hover:border-stone-300 transition-colors"
               >
                 <ChevronLeft className="h-4 w-4" />
-                Back
+                {tu.back}
               </button>
             )}
             <button
               onClick={handleNext}
               className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm bg-stone-900 text-white hover:bg-stone-800 transition-colors"
             >
-              {isLast ? 'Done' : (
-                <>Next <ChevronRight className="h-4 w-4" /></>
+              {isLast ? tu.done : (
+                <>{tu.next} <ChevronRight className="h-4 w-4" /></>
               )}
             </button>
           </div>
