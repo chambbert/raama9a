@@ -141,9 +141,11 @@ export default function UsersPage() {
       if (res.ok) {
         fetchUsers()
       } else {
-        alert('Failed to delete user')
+        const data = await res.json()
+        alert(data.error || 'Failed to delete user')
       }
-    } catch {
+    } catch (err) {
+      console.error('[admin/users] delete failed', err)
       alert('An error occurred')
     }
   }
