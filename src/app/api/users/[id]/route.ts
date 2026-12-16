@@ -61,7 +61,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAdmin()
+    const admin = await requireAdmin()
     const { id } = await params
 
     const body = await request.json()
@@ -75,6 +75,14 @@ export async function PUT(
     }
 
     const { password, ...otherData } = validationResult.data
+
+    // Same lockout as self-deletion below: the last admin could demote themselves.
+    if (id === admin.id && otherData.role && otherData.role !== 'ADMIN') {
+      return NextResponse.json(
+        { error: 'You cannot remove your own admin role' },
+        { status: 400 }
+      )
+    }
 
     const updateData: Record<string, unknown> = { ...otherData }
     if (password) {
@@ -114,8 +122,18 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAdmin()
+    const admin = await requireAdmin()
     const { id } = await params
+
+    // Only admins can delete, so refusing self-deletion leaves at least the caller as admin.
+    // ponytail: two admins deleting each other at the same instant still slips through,
+    // count admins in a transaction if that ever matters.
+    if (id === admin.id) {
+      return NextResponse.json(
+        { error: 'You cannot delete your own account' },
+        { status: 400 }
+      )
+    }
 
     await prisma.user.delete({ where: { id } })
 
