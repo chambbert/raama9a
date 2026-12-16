@@ -317,7 +317,7 @@ export default function CleanerVisitPage() {
 
       {/* Header */}
       <div>
-        <Link href="/cleaner" className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 mb-4">
+        <Link href="/cleaner" className="inline-flex items-center gap-2 min-h-11 text-sm text-gray-500 hover:text-gray-700 mb-2">
           <ArrowLeft className="h-4 w-4" /> Back to assignments
         </Link>
         <h1 className="text-2xl font-bold text-gray-900">{visit.apartment.name}</h1>
@@ -407,7 +407,7 @@ export default function CleanerVisitPage() {
                     {/* Media section — only visible when completed */}
                     {isCompleted && (
                       <div className="px-4 pb-3">
-                        <div className="flex flex-wrap gap-2 mb-2">
+                        <div className="flex flex-wrap gap-3 mb-2 pt-1">
                           {media.map((url, i) => (
                             <div key={i} className="relative group">
                               <button onClick={() => setLightboxUrl(url)} className="block">
@@ -422,7 +422,9 @@ export default function CleanerVisitPage() {
                               </button>
                               <button
                                 onClick={() => removeTaskMedia(task.id, url)}
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 rounded-full text-white items-center justify-center hidden group-hover:flex"
+                                aria-label="Remove this photo or video"
+                                // Always shown on touch screens — there is no hover to reveal it there.
+                                className="absolute -top-2.5 -right-2.5 w-7 h-7 bg-red-500 rounded-full text-white items-center justify-center flex lg:w-5 lg:h-5 lg:-top-1.5 lg:-right-1.5 lg:hidden lg:group-hover:flex"
                               >
                                 <X className="h-3 w-3" />
                               </button>
@@ -465,7 +467,7 @@ export default function CleanerVisitPage() {
       {/* Incident reports section */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500" />
               Incident Reports
@@ -473,7 +475,7 @@ export default function CleanerVisitPage() {
             <Button
               variant="outline"
               onClick={() => { setIncidentModalOpen(true); setIncidentError('') }}
-              className="h-8 text-sm"
+              className="h-11 lg:h-8 text-sm whitespace-nowrap"
             >
               <Plus className="h-3 w-3 mr-1" /> Report Issue
             </Button>

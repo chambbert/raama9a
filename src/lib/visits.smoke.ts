@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict'
 import { prisma } from './prisma'
 import { findActiveVisit } from './visits'
+import { findKeyCodesFor } from './key-codes'
 
 const TAG = 'visits-smoke'
 const email = (who: string) => `${TAG}-${who}@example.invalid`
@@ -96,6 +97,37 @@ async function main() {
     assert.equal(await findActiveVisit(extra.id), null)
     assert.equal((await findActiveVisit(primary.id))?.id, active.id, 'primary must be unaffected')
     console.log('PASS: detaching an extra guest revokes access, primary unaffected')
+
+    // 7-10. Door codes go through findKeyCodesFor. A cleaner sees every currently valid code
+    // without needing a visit (Airbnb stays never become one); guests keep the visit rule.
+    const cleaner = await prisma.user.create({
+      data: { email: email('cleaner'), password: 'not-a-real-hash', name: `${TAG} cleaner`, role: 'CLEANER' },
+    })
+    const valid = await prisma.keyCode.create({
+      data: { apartmentId: apartment.id, code: 'SMOKE-VALID', description: `${TAG} front door` },
+    })
+    const expired = await prisma.keyCode.create({
+      data: { apartmentId: apartment.id, code: 'SMOKE-EXPIRED', description: `${TAG} old`, validTo: daysFromNow(-1) },
+    })
+    const notYet = await prisma.keyCode.create({
+      data: { apartmentId: apartment.id, code: 'SMOKE-FUTURE', description: `${TAG} next`, validFrom: daysFromNow(1) },
+    })
+    const idsFor = async (u: { id: string; role: string }) =>
+      (await findKeyCodesFor(u)).keyCodes.map((k) => k.id)
+
+    const cleanerSees = await idsFor(cleaner)
+    assert.ok(cleanerSees.includes(valid.id))
+    console.log('PASS: cleaner sees a valid code without any assigned visit')
+
+    assert.ok(!cleanerSees.includes(expired.id) && !cleanerSees.includes(notYet.id))
+    console.log('PASS: cleaner does not see expired or not-yet-valid codes')
+
+    assert.deepEqual(await idsFor(outsider), [])
+    assert.deepEqual(await idsFor(pastPrimary), [])
+    console.log('PASS: a client without a current stay still sees no codes')
+
+    assert.deepEqual(await idsFor(primary), [valid.id])
+    console.log('PASS: a guest sees exactly the valid codes of their own stay')
 
     console.log('\nAll visit access smoke tests passed.')
   } finally {

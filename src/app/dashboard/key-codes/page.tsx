@@ -1,6 +1,5 @@
 import { getCurrentUser } from '@/lib/auth'
-import { prisma } from '@/lib/prisma'
-import { findActiveVisit } from '@/lib/visits'
+import { findKeyCodesFor } from '@/lib/key-codes'
 import { redirect } from 'next/navigation'
 import { Lock } from 'lucide-react'
 import { KeyCodeCard } from '@/components/dashboard/key-code-card'
@@ -15,27 +14,7 @@ export default async function KeyCodesPage({
 
   const { highlight } = await searchParams
 
-  const now = new Date()
-  const activeVisit = await findActiveVisit(user.id)
-
-  const keyCodes = activeVisit
-    ? await prisma.keyCode.findMany({
-        where: {
-          apartmentId: activeVisit.apartmentId,
-          OR: [
-            { validFrom: null, validTo: null },
-            {
-              AND: [
-                { OR: [{ validFrom: null }, { validFrom: { lte: now } }] },
-                { OR: [{ validTo: null }, { validTo: { gte: now } }] },
-              ],
-            },
-          ],
-        },
-        include: { apartment: true },
-        orderBy: { createdAt: 'asc' },
-      })
-    : []
+  const { keyCodes, hasStay } = await findKeyCodesFor(user)
 
   return (
     <div className="space-y-8">
@@ -55,7 +34,7 @@ export default async function KeyCodesPage({
         <div className="bg-white/80 backdrop-blur-sm border border-stone-100 p-12 text-center">
           <p className="text-xs tracking-widest uppercase text-stone-400 mb-2">No codes available</p>
           <p className="text-sm text-stone-400">
-            {activeVisit
+            {hasStay
               ? 'No key codes assigned yet. Contact your host.'
               : 'Key codes will appear here once your booking is confirmed.'}
           </p>

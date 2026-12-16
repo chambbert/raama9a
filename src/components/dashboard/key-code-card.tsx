@@ -45,7 +45,7 @@ export function KeyCodeCard({ id, description, code, apartmentName, isHighlighte
           </div>
           <button
             onClick={() => setIsRevealed(!isRevealed)}
-            className="text-stone-300 hover:text-stone-600 transition-colors p-1"
+            className="h-11 w-11 -m-3 flex items-center justify-center text-stone-400 hover:text-stone-600 transition-colors"
             aria-label={isRevealed ? 'Hide code' : 'Reveal code'}
           >
             {isRevealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
